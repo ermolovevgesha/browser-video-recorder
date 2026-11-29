@@ -24,3 +24,8 @@ uploads/
 # Environment files
 .env
 
+# Magento Cart Agent outputs (Task 4)
+checkout_screenshots/
+magento_cart_results.json
+*_results.json
+

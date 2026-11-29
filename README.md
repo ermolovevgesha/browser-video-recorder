@@ -128,3 +128,74 @@ Status codes (`companies.status`): `NULL` pending, `0` `OK`, `1` `NO_IMPRESSUM_L
 ```bash
 uv run pytest -v   # or pytest -v inside an activated .venv
 ```
+
+---
+
+## Magento Cart & Checkout AI Agent (`magento_cart_agent.py`)
+
+An AI browser agent built on **Playwright**, **Browser-Use 1.0 (`browser-use==1.0.6`)**, and **DeepSeek** (`deepseek:deepseek-flash` via Pydantic AI) that drives a shared Chromium instance over CDP to:
+1. Inspect any unfamiliar shop URL (no URL-type `if/else` branching in code), detect Cloudflare protection and the e-commerce platform (Magento vs Shopify / WooCommerce / Shopware / JTL).
+2. Dismiss cookie banners / consent overlays (Usercentrics, CookieFirst, eRecht24, etc., preferring "Accept all" / "Alle akzeptieren").
+3. Navigate to a product, select required options, and click Add to Cart.
+4. Call the custom `verify_magento_cart` tool (reading `localStorage['mage-cache-storage']` over CDP, scoped to the current site's domain).
+5. Proceed to checkout and stop on the delivery/shipping address form without filling it.
+6. Independently re-verify `mage-cache-storage` (ground truth) and capture a screenshot of the checkout form under `checkout_screenshots/<NN>_<domain>.png`.
+
+### Setup
+
+```bash
+pip install -r requirements.txt
+# Or with uv:
+uv sync
+
+cp .env.example .env
+# Edit .env and set DEEPSEEK_API_KEY=sk-...
+```
+
+### Usage
+
+```bash
+# Process all URLs in urls.txt (bare domains are normalized to https://)
+python magento_cart_agent.py --urls urls.txt
+
+# Use an already-installed Chrome or Edge if Playwright Chromium is not installed
+python magento_cart_agent.py --urls urls.txt --channel chrome
+python magento_cart_agent.py --urls urls.txt --channel msedge
+
+# Run with a visible browser window and stop after the first verified Magento cart
+python magento_cart_agent.py --urls urls.txt --no-headless --stop-on-success
+
+# Pass proxy, cookies, custom output path, or custom .env file
+python magento_cart_agent.py \
+  --urls urls.txt \
+  --env-file .env \
+  --proxy http://user:pass@proxy.example:8080 \
+  --cookies cookies.json \
+  --max-steps 25 \
+  --timeout 180 \
+  --screenshot-dir checkout_screenshots \
+  --output magento_cart_results.json
+```
+
+### Key Options & Environment Variables
+
+| CLI Flag | Env Variable | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--urls` | `MAGENTO_URLS` | `urls.txt` | Plain-text file with one URL/domain per line (`#` comments and blank lines ignored) |
+| `--llm` | `MAGENTO_LLM` | `auto` | `auto`, `deepseek`, `openai`, `anthropic`, `google` (auto-detects `DEEPSEEK_API_KEY`) |
+| `--model` | `MAGENTO_MODEL` | `deepseek-flash` | Model override (`deepseek:<model>` for DeepSeek) |
+| `--api-key` | `MAGENTO_API_KEY` | — | Explicit API key override (default reads `DEEPSEEK_API_KEY` / provider env var) |
+| `--cdp-port` | `MAGENTO_CDP_PORT` | `0` (auto) | Local CDP remote-debugging port |
+| `--profile-dir` | `MAGENTO_PROFILE_DIR` | temp dir | Persistent Chromium `user_data_dir` (auto-cleaned temp dir when omitted) |
+| `--channel` | `MAGENTO_CHANNEL` | — | Playwright browser channel (`chrome`, `msedge`) |
+| `--executable-path` | `MAGENTO_EXECUTABLE_PATH` | — | Explicit Chromium/Chrome/Edge executable path |
+| `--headless` / `--no-headless` | `MAGENTO_HEADLESS` | `true` | Headless or visible browser window |
+| `--proxy` | `MAGENTO_PROXY` | — | Optional proxy (`scheme://[user:pass@]host[:port]`) |
+| `--cookies` | `MAGENTO_COOKIES` | — | Optional JSON cookies file |
+| `--stealth-js` | `MAGENTO_STEALTH_JS` | built-in | Custom stealth init JS path (or `off`) |
+| `--max-steps` | `MAGENTO_MAX_STEPS` | `25` | Maximum agent steps per URL |
+| `--timeout` | `MAGENTO_TIMEOUT` | `180` | Timeout in seconds per URL |
+| `--stop-on-success` | `MAGENTO_STOP_ON_SUCCESS` | `false` | Stop after the first verified Magento cart |
+| `--screenshot-dir` | `MAGENTO_SCREENSHOT_DIR` | `checkout_screenshots` | Output directory for checkout PNG screenshots |
+| `--output` | `MAGENTO_OUTPUT` | `magento_cart_results.json` | JSON results file with per-URL verdict, platform, Cloudflare status, cart, and screenshot path |
+| `--env-file` | — | `.env` | `.env` file loaded before CLI defaults |

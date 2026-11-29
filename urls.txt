@@ -1,0 +1,8 @@
+# Sample e-commerce URLs for magento_cart_agent.py
+# Bare domains are normalized automatically to https://
+rupp-onlineshop.de
+samenfest.de
+schmuckshopping.de
+senso-care.de
+schoen-und-wieder.de
+semilac.de

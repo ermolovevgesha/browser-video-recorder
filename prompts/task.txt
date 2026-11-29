@@ -1,0 +1,43 @@
+Visit {url}, check platform and Cloudflare status, add one available product to cart (if Magento), confirm via `verify_magento_cart`, and reach the checkout delivery/shipping address form without filling it.
+
+Be token-efficient: combine multiple DOM checks/clicks/navigation into a single Python cell when possible, print compact JSON, and avoid calling `screenshot()` or `Accessibility.getFullAXTree` unless a visual/overlay issue requires it.
+
+Steps:
+
+1. **Open, detect & inspect**:
+   - Open `{url}` and wait for load.
+   - Check for **Cloudflare** block: title "Just a moment..." / "Attention Required", CAPTCHA/Turnstile interstitial, `#challenge-form`, `#challenge-running`, `.cf-browser-verification`, or HTTP 403 from Cloudflare. If blocked, report `"blocked by Cloudflare"` with the marker seen and finish immediately — never retry or solve CAPTCHAs.
+   - Detect the **shop platform** from DOM/JS/localStorage (do not guess):
+     * Magento: `localStorage.getItem('mage-cache-storage')`, `script[type="text/x-magento-init"]`, `Magento_` assets, `form_key`, `/static/frontend/`.
+     * Shopify: `window.Shopify`, `cdn.shopify.com`, `/cart.js`, `shopify:` localStorage keys, "Powered by Shopify".
+     * WooCommerce: `/wp-content/`, `/wp-json/`, `woocommerce`.
+     * Shopware: `window.shopware`, `/bundles/storefront/`, `sw-` classes.
+     * JTL-Shop: `jtl-` HTML artifacts / `JTL-Shop`.
+   - If the shop is clearly **NOT Magento** (Shopify, WooCommerce, Shopware, JTL, etc.) and has no Magento markers, do NOT waste steps searching/adding products — call `verify_magento_cart` once as a tool call (it will return `in_cart: false`), report the detected platform, and finish immediately.
+   - Determine the landing page type (homepage, category grid, product page, search/CMS/cart/error).
+
+2. **Dismiss overlays**:
+   - Dismiss cookie banners, consent managers (Usercentrics including `#usercentrics-root` shadow DOM, CookieFirst, Cookiebot, eRecht24, Borlabs, OneTrust), newsletter popups, age/region gates, and chat widgets. Prefer "Accept all" / "Alle akzeptieren" / "Alles akzeptieren".
+   - Re-check after every navigation. Report hard CAPTCHA or mandatory login wall as a blocker and finish.
+
+3. **Add a product to cart**:
+   - From a product page: select any required options (size, color, variant) and click "Add to Cart" / "In den Warenkorb".
+   - From a homepage/category grid: open an in-stock product first, select required options, and click "Add to Cart" / "In den Warenkorb".
+   - Wait 2-3 seconds for AJAX cart and `localStorage['mage-cache-storage']` to update.
+
+4. **Verify Magento cart**:
+   - Call `verify_magento_cart` **as a tool / function call, NOT as Python code** (`verify_magento_cart()` in Python raises `NameError`).
+   - Only proceed to checkout after it returns `"in_cart": true`. If `"in_cart": false` on Magento, fix missing options/overlays or try another product and call `verify_magento_cart` again.
+
+5. **Proceed to checkout**:
+   - Open cart/minicart and click "Proceed to Checkout" / "Zur Kasse" / "Checkout" / "Kasse".
+   - If offered login vs guest checkout, choose guest checkout ("Als Gast bestellen" / "Ohne Registrierung").
+   - Reach the **delivery / shipping address form** (email, name, street, ZIP/PLZ, city, country, phone).
+   - **Do NOT fill or submit the form.** Scroll it into view, leave the browser on that page, and finish.
+
+Keep the final message concise (5 lines):
+- Platform: <platform>
+- Cloudflare: <blocked (marker) | none>
+- Product: <name or none>
+- Cart verified: <true/false, summary_count>
+- Final URL: <url>
