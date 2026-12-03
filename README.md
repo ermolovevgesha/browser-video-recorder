@@ -199,3 +199,55 @@ python magento_cart_agent.py \
 | `--screenshot-dir` | `MAGENTO_SCREENSHOT_DIR` | `checkout_screenshots` | Output directory for checkout PNG screenshots |
 | `--output` | `MAGENTO_OUTPUT` | `magento_cart_results.json` | JSON results file with per-URL verdict, platform, Cloudflare status, cart, and screenshot path |
 | `--env-file` | — | `.env` | `.env` file loaded before CLI defaults |
+
+---
+
+## Checkout Address Video Capture with QWFV Extension (`capture_address_video.py`)
+
+Records a screen-capture (`page.screencast`) of postal-address entry on a Magento checkout form using the **QWFV integration Chrome extension** inside a **headed persistent Chromium profile**.
+
+### 1. Install the QWFV Extension
+
+Download and extract the unpacked extension into `./extensions/qwfv-integration-chrome-extension-1.0.0/` (the directory must contain `manifest.json`):
+
+```bash
+mkdir -p extensions
+curl -fSL -o extensions/qwfv-integration-chrome-extension-1.0.0.zip \
+  https://download.qaddress.com/test/qwfv-integration-chrome-extension-1.0.0.zip
+unzip -o extensions/qwfv-integration-chrome-extension-1.0.0.zip \
+  -d extensions/qwfv-integration-chrome-extension-1.0.0
+```
+
+> **Important:** Unpacked extensions require **Playwright's bundled Chromium** (`playwright install chromium`), a **headed** browser (`headless=False`), and a **persistent profile** (`launch_persistent_context(user_data_dir=...)`). Do not pass `--channel chrome` or `--channel msedge`, as Google Chrome and Microsoft Edge disable side-loading unpacked extensions via CLI flags.
+
+### 2. Run with a Chrome Profile
+
+Ensure PostgreSQL and the web service are running and `.env` has `DB_*` and `DEEPSEEK_API_KEY`:
+
+```bash
+# Process all companies without a video, record checkout address entry, and upload
+python capture_address_video.py --server http://localhost:8000
+
+# Process a single company with a fresh Chrome profile
+python capture_address_video.py --company "ACME GmbH" --clean-profile --server http://localhost:8000
+
+# Cap the batch and stop after the first successful recording
+python capture_address_video.py --limit 5 --stop-on-first --server http://localhost:8000
+```
+
+### 3. CLI Options & Environment Variables
+
+| CLI Flag | Env Variable | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--company` | — | — | Process a single `company_name` |
+| `--limit` | — | — | Maximum number of companies without video to process |
+| `--extension-dir` | `QWFV_EXTENSION_DIR` | `./extensions/qwfv-integration-chrome-extension-1.0.0` | Unpacked extension directory (`manifest.json`) |
+| `--profile-dir` | `QWFV_PROFILE_DIR` | `./.chrome-profile` | Persistent Chromium `user_data_dir` |
+| `--clean-profile` | — | `false` | Delete `--profile-dir` before launching |
+| `--server` | `QWFV_SERVER_URL` | — | Web service base URL for `POST /upload` |
+| `--video-dir` | `QWFV_VIDEO_DIR` | `./video` | Output directory for recorded `.webm` files |
+| `--width` / `--height` | `QWFV_VIDEO_WIDTH` / `QWFV_VIDEO_HEIGHT` | `1280` / `720` | Screencast resolution |
+| `--stop-on-first` | — | `false` | Stop after the first successfully recorded company |
+| `--output` | `QWFV_OUTPUT` | `address_video_results.json` | Output JSON summary path |
+| `--suggestion-selector` | `QWFV_SUGGESTION_SELECTOR` | `.q-autocomplete-suggestions .q-autocomplete-suggestion` | CSS selector override for extension dropdown options |
+| `--env-file` | — | `.env` | `.env` file loaded before CLI defaults |

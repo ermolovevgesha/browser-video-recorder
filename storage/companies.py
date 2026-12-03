@@ -17,29 +17,50 @@ class CompanyStatus(IntEnum):
     NO_WEBSITE = 5
 
 
-_COMPANY_SELECT_COLS = """
-    id,
-    company_name,
-    language,
-    country,
-    postcode,
-    city,
-    street,
-    house_no,
-    web,
-    status,
-    impressum_url,
-    legal_name,
-    postal_address,
-    handelsregister,
-    vat_number,
-    phone,
-    email,
-    responsible_person,
-    raw_json,
-    TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS created_at,
-    TO_CHAR(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS updated_at
-"""
+_COMPANY_COLUMN_LIST = (
+    "id",
+    "company_name",
+    "language",
+    "country",
+    "postcode",
+    "city",
+    "street",
+    "house_no",
+    "web",
+    "status",
+    "impressum_url",
+    "legal_name",
+    "postal_address",
+    "handelsregister",
+    "vat_number",
+    "phone",
+    "email",
+    "responsible_person",
+    "raw_json",
+    "TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS created_at",
+    "TO_CHAR(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS updated_at",
+)
+
+
+def _select_cols(alias: str = "") -> str:
+    prefix = f"{alias}." if alias else ""
+    parts: list[str] = []
+    for col in _COMPANY_COLUMN_LIST:
+        if "AT TIME ZONE" in col:
+            if alias:
+                parts.append(
+                    col.replace("created_at", f"{alias}.created_at", 1).replace(
+                        "updated_at", f"{alias}.updated_at", 1
+                    )
+                )
+            else:
+                parts.append(col)
+        else:
+            parts.append(f"{prefix}{col}")
+    return ",\n    ".join(parts)
+
+
+_COMPANY_SELECT_COLS = _select_cols()
 
 
 def upsert_companies(rows: list[dict[str, Any]]) -> dict[str, int]:
@@ -231,6 +252,69 @@ def update_company_enrichment(
                         email,
                         responsible_person,
                         Json(raw_json) if raw_json is not None else None,
+                        company_id,
+                    ),
+                )
+
+
+def get_companies_without_video(
+    company_name: str | None = None,
+    limit: int | None = None,
+) -> list[dict[str, Any]]:
+    """Return companies that do not yet have a non-empty video_url in videos."""
+    clauses = ["(v.company_name IS NULL OR COALESCE(TRIM(v.video_url), '') = '')"]
+    params: list[Any] = []
+    if company_name:
+        clauses.append("c.company_name = %s")
+        params.append(company_name)
+
+    sql = (
+        f"SELECT {_select_cols('c')}\n"
+        "FROM companies c\n"
+        "LEFT JOIN videos v ON v.company_name = c.company_name\n"
+        "WHERE " + " AND ".join(clauses) + "\n"
+        "ORDER BY c.id"
+    )
+    if limit is not None:
+        sql += "\nLIMIT %s"
+        params.append(int(limit))
+
+    with managed_db() as db:
+        with db.cursor() as cur:
+            cur.execute(sql, tuple(params))
+            rows = cur.fetchall()
+    return [dict(row) for row in rows]
+
+
+def update_company_address_fields(
+    company_id: int,
+    postcode: str | None = None,
+    city: str | None = None,
+    street: str | None = None,
+    house_no: str | None = None,
+    status: CompanyStatus | int | None = None,
+) -> None:
+    """Fill missing address columns on a company without overwriting existing values."""
+    with managed_db() as db:
+        with db:
+            with db.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE companies
+                    SET postcode   = COALESCE(NULLIF(TRIM(postcode), ''), %s),
+                        city       = COALESCE(NULLIF(TRIM(city), ''), %s),
+                        street     = COALESCE(NULLIF(TRIM(street), ''), %s),
+                        house_no   = COALESCE(NULLIF(TRIM(house_no), ''), %s),
+                        status     = COALESCE(%s, status),
+                        updated_at = NOW()
+                    WHERE id = %s;
+                    """,
+                    (
+                        postcode,
+                        city,
+                        street,
+                        house_no,
+                        int(status) if status is not None else None,
                         company_id,
                     ),
                 )

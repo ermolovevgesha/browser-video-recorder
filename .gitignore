@@ -29,3 +29,7 @@ checkout_screenshots/
 magento_cart_results.json
 *_results.json
 
+# QWFV extension profile & downloaded archives (Task 5)
+.chrome-profile/
+extensions/*.zip
+
