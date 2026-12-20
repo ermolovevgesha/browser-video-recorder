@@ -37,6 +37,7 @@ _COMPANY_COLUMN_LIST = (
     "email",
     "responsible_person",
     "raw_json",
+    "video_opened",
     "TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS created_at",
     "TO_CHAR(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS updated_at",
 )
@@ -318,3 +319,77 @@ def update_company_address_fields(
                         company_id,
                     ),
                 )
+
+
+def get_companies_for_video_links(
+    company_name: str | None = None,
+    force: bool = False,
+) -> list[dict[str, Any]]:
+    clauses = ["COALESCE(TRIM(v.video_url), '') <> ''"]
+    params: list[Any] = []
+    if not force:
+        clauses.append("c.link_token IS NULL")
+    if company_name:
+        clauses.append("c.company_name = %s")
+        params.append(company_name)
+
+    sql = (
+        "SELECT c.id, c.company_name, c.link_token\n"
+        "FROM companies c\n"
+        "JOIN videos v ON v.company_name = c.company_name\n"
+        "WHERE " + " AND ".join(clauses) + "\n"
+        "ORDER BY c.id"
+    )
+    with managed_db() as db:
+        with db.cursor() as cur:
+            cur.execute(sql, tuple(params))
+            rows = cur.fetchall()
+    return [dict(row) for row in rows]
+
+
+def set_company_link_token(company_id: int, token: str) -> None:
+    with managed_db() as db:
+        with db:
+            with db.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE companies
+                    SET link_token = %s,
+                        updated_at = NOW()
+                    WHERE id = %s;
+                    """,
+                    (token, company_id),
+                )
+
+
+def get_watch_target_by_token(token: str) -> dict[str, Any] | None:
+    with managed_db() as db:
+        with db.cursor() as cur:
+            cur.execute(
+                """
+                SELECT c.company_name,
+                       COALESCE(NULLIF(TRIM(v.processed_video_url), ''), v.video_url) AS video_url
+                FROM companies c
+                JOIN videos v ON v.company_name = c.company_name
+                WHERE c.link_token = %s;
+                """,
+                (token,),
+            )
+            row = cur.fetchone()
+    return dict(row) if row else None
+
+
+def record_video_opened(token: str, seconds: int) -> bool:
+    with managed_db() as db:
+        with db:
+            with db.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE companies
+                    SET video_opened = GREATEST(video_opened, %s),
+                        updated_at = NOW()
+                    WHERE link_token = %s;
+                    """,
+                    (seconds, token),
+                )
+                return cur.rowcount > 0

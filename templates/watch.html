@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ company_name }} — video</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 2rem;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 960px;
+    }
+    .card {
+      background: #1e293b;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid #334155;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
+    }
+    .player-wrap {
+      background: #000;
+      border-bottom: 1px solid #334155;
+    }
+    video {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      display: block;
+      background: #000;
+    }
+    .card-body {
+      padding: 1.25rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .title {
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin: 0;
+      color: #f1f5f9;
+    }
+    #endscreen[hidden] {
+      display: none;
+    }
+    #endscreen {
+      display: flex;
+      align-items: center;
+    }
+    .cta {
+      display: inline-block;
+      background: #38bdf8;
+      color: #0f172a;
+      text-decoration: none;
+      font-size: 0.95rem;
+      font-weight: 600;
+      padding: 0.65rem 1.25rem;
+      border-radius: 8px;
+    }
+    .cta:hover {
+      background: #7dd3fc;
+    }
+    @media (max-width: 640px) {
+      body {
+        padding: 1rem;
+      }
+      .card-body {
+        padding: 1rem 1.15rem;
+      }
+      .title {
+        font-size: 1.15rem;
+      }
+      .cta {
+        width: 100%;
+        text-align: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="player-wrap">
+        <video id="player" width="640" height="360" controls>
+          <source src="{{ video_url }}" type="{{ mime_type }}">
+          Your browser does not support HTML5 video.
+        </video>
+      </div>
+      <div class="card-body">
+        <h1 class="title">{{ company_name }}</h1>
+        <div id="endscreen" hidden>
+          <a class="cta" href="{{ demo_shop_url }}" target="_blank" rel="noopener">Try our Demo Shop</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const TOKEN = {{ token | tojson }};
+    const video = document.getElementById('player');
+    let watched = 0;
+    let lastTs = null;
+    let lastReported = 0;
+
+    function startTimer() {
+      if (lastTs === null) {
+        lastTs = Date.now();
+      }
+    }
+
+    function stopTimer() {
+      if (lastTs !== null) {
+        watched += (Date.now() - lastTs) / 1000;
+        lastTs = null;
+      }
+    }
+
+    function report() {
+      stopTimer();
+      const seconds = Math.round(watched * 10) / 10;
+      if (seconds <= 5 || seconds <= lastReported) {
+        return;
+      }
+      lastReported = seconds;
+      const body = JSON.stringify({ token: TOKEN, seconds });
+      if (navigator.sendBeacon) {
+        const blob = new Blob([body], { type: 'application/json' });
+        if (navigator.sendBeacon('/watch_progress', blob)) {
+          return;
+        }
+      }
+      fetch('/watch_progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        keepalive: true,
+      }).catch(() => {});
+    }
+
+    function showEndScreen() {
+      document.getElementById('endscreen').hidden = false;
+    }
+
+    video.addEventListener('play', startTimer);
+    video.addEventListener('playing', startTimer);
+    video.addEventListener('pause', stopTimer);
+    video.addEventListener('seeking', stopTimer);
+    video.addEventListener('seeked', () => {
+      if (!video.paused && !video.ended) {
+        startTimer();
+      }
+    });
+    video.addEventListener('waiting', stopTimer);
+    video.addEventListener('stalled', stopTimer);
+    video.addEventListener('ended', () => {
+      report();
+      showEndScreen();
+    });
+    window.addEventListener('pagehide', report);
+  </script>
+</body>
+</html>

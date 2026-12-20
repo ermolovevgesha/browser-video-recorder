@@ -251,3 +251,36 @@ python capture_address_video.py --limit 5 --stop-on-first --server http://localh
 | `--output` | `QWFV_OUTPUT` | `address_video_results.json` | Output JSON summary path |
 | `--suggestion-selector` | `QWFV_SUGGESTION_SELECTOR` | `.q-autocomplete-suggestions .q-autocomplete-suggestion` | CSS selector override for extension dropdown options |
 | `--env-file` | — | `.env` | `.env` file loaded before CLI defaults |
+
+---
+
+## Shareable HTML5 Video Player (Task 6)
+
+Serves uploaded company videos at `GET /watch?id=<token>` using an opaque `HMAC-SHA256(VIDEO_LINK_SECRET, str(company_id))` token stored in `companies.link_token`.
+
+### Environment Variables
+
+| Env Variable | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `VIDEO_LINK_SECRET` | Yes | — | Long random HMAC key used to generate link tokens (never commit) |
+| `VIDEO_BASE_URL` | No | `http://localhost:8000` | Base URL printed by `make_video_links.py` |
+
+Generate a secret and add it to `.env`:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+### Generate Shareable Links
+
+```bash
+python make_video_links.py [--company "ACME GmbH"] [--base-url http://localhost:8000] [--force]
+docker compose exec web python make_video_links.py
+```
+
+Re-running is idempotent: companies that already have `link_token` are skipped unless `--force` is passed (use `--force` after rotating `VIDEO_LINK_SECRET`).
+
+### Endpoints
+
+- `GET /watch?id=<token>` — renders a native HTML5 `<video controls>` page for the matching company, with a hidden end screen (`"Try our Demo Shop"` link to `https://demo.magento.qaddress.com`) shown on `ended`. Missing `id` returns `400`; unknown tokens or companies without videos return a generic `404`.
+- `POST /watch_progress` — accepts `{"token": "<link_token>", "seconds": <float>}`. Views `<= 5` seconds are ignored (`200`); views `> 5` seconds update `companies.video_opened` using `GREATEST(video_opened, %s)` so the longest observed view time is preserved. Unknown tokens return `404`.

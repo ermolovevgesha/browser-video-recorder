@@ -8,7 +8,7 @@ from pathlib import Path
 from flask import Flask, jsonify
 from werkzeug.exceptions import HTTPException
 
-from routes import companies_bp, videos_bp
+from routes import companies_bp, videos_bp, watch_bp
 from storage.connection import close_db, init_db
 
 logging.basicConfig(
@@ -38,6 +38,7 @@ def create_app() -> Flask:
 
     flask_app.register_blueprint(videos_bp)
     flask_app.register_blueprint(companies_bp)
+    flask_app.register_blueprint(watch_bp)
     return flask_app
 
 
