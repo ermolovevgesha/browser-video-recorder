@@ -545,6 +545,40 @@ def resolve_host_db_env(db_host: str | None = None, db_port: int | None = None) 
             )
 
 
+def _find_system_chromium_for_extension() -> str | None:
+    for candidate in ("/run/current-system/sw/bin/chromium", "chromium", "chromium-browser"):
+        if candidate.startswith("/"):
+            if Path(candidate).exists():
+                return candidate
+        elif found := shutil.which(candidate):
+            return found
+    return None
+
+
+async def _launch_persistent_chromium(
+    pw: Any,
+    user_data_dir: str,
+    launch_kwargs: dict[str, Any],
+) -> Any:
+    try:
+        return await pw.chromium.launch_persistent_context(user_data_dir, **launch_kwargs)
+    except Exception as exc:
+        if launch_kwargs.get("channel") or launch_kwargs.get("executable_path"):
+            raise
+        system_bin = _find_system_chromium_for_extension()
+        if not system_bin:
+            raise
+        logger.warning(
+            "Bundled Playwright Chromium launch failed (%s); retrying with system Chromium %s",
+            str(exc).splitlines()[0],
+            system_bin,
+        )
+        return await pw.chromium.launch_persistent_context(
+            user_data_dir,
+            **{**launch_kwargs, "executable_path": system_bin},
+        )
+
+
 async def run_pipeline(args: argparse.Namespace) -> list[dict[str, Any]]:
     from browser_use import Browser
     from playwright.async_api import async_playwright
@@ -595,8 +629,8 @@ async def run_pipeline(args: argparse.Namespace) -> list[dict[str, Any]]:
     bu_browser = None
 
     try:
-        logger.info("Launching bundled Playwright Chromium (headed) with profile %s", profile_dir)
-        context = await pw.chromium.launch_persistent_context(str(profile_dir), **launch_kwargs)
+        logger.info("Launching Playwright Chromium (headed) with profile %s", profile_dir)
+        context = await _launch_persistent_chromium(pw, str(profile_dir), launch_kwargs)
         await verify_extension_loaded(context, ext_dir, profile_dir, manifest)
 
         if agent_mod.DEFAULT_STEALTH_JS:
