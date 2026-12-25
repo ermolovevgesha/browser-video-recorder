@@ -284,3 +284,52 @@ Re-running is idempotent: companies that already have `link_token` are skipped u
 
 - `GET /watch?id=<token>` — renders a native HTML5 `<video controls>` page for the matching company, with a hidden end screen (`"Try our Demo Shop"` link to `https://demo.magento.qaddress.com`) shown on `ended`. Missing `id` returns `400`; unknown tokens or companies without videos return a generic `404`.
 - `POST /watch_progress` — accepts `{"token": "<link_token>", "seconds": <float>}`. Views `<= 5` seconds are ignored (`200`); views `> 5` seconds update `companies.video_opened` using `GREATEST(video_opened, %s)` so the longest observed view time is preserved. Unknown tokens return `404`.
+
+---
+
+## End-to-End Pipeline Orchestrator (`run_pipeline.py`, Task 7)
+
+Drives companies in PostgreSQL through `enrich -> record -> link` by reusing `enrich_companies.py`, `capture_address_video.py`, and `make_video_links.py` via `--company`, persisting per-company per-stage progress in `pipeline_state` and batch summaries in `pipeline_runs`.
+
+### Usage
+
+```bash
+# Side-effect-free plan preview (no DB writes, no browser, no DeepSeek calls)
+python run_pipeline.py --dry-run
+
+# Run full pipeline across all companies (enrich may run in parallel; record/link stay serial)
+python run_pipeline.py --workers 3 --retries 1
+
+# Target one company, limit count, resume from record, or force re-run
+python run_pipeline.py --company "ACME GmbH"
+python run_pipeline.py --limit 5 --from-stage record
+python run_pipeline.py --force-stage record --company "ACME GmbH"
+python run_pipeline.py --force --company "ACME GmbH"
+```
+
+### CLI Options & Environment Variables
+
+| CLI Flag | Env Variable | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--company` | `PIPELINE_COMPANY` | — | Limit to a single `company_name` |
+| `--limit` | `PIPELINE_LIMIT` | — | Maximum number of companies to process |
+| `--stages` | `PIPELINE_STAGES` | `enrich,record,link` | Comma-separated subset of stages |
+| `--from-stage` | `PIPELINE_FROM_STAGE` | — | Drop stages before the given stage |
+| `--force` | `PIPELINE_FORCE` | `0` | Re-run all selected stages even if `done`/`skipped` |
+| `--force-stage` | `PIPELINE_FORCE_STAGE` | — | Re-run only the named stage |
+| `--retries` | `PIPELINE_RETRIES` | `1` | Retry attempts for transient (`status = 4`) failures |
+| `--stop-on-first` | `PIPELINE_STOP_ON_FIRST` | `0` | Abort the batch on the first failed stage |
+| `--workers` | `PIPELINE_WORKERS` | `1` | Parallel worker threads for `enrich` only (`record`/`link` stay serial) |
+| `--dry-run` | — | `false` | Print per-company plan and write report without side effects |
+| `--output` | `PIPELINE_OUTPUT` | `pipeline_report.json` | Machine-readable JSON report path |
+| `--env-file` | — | `.env` | `.env` file loaded before CLI defaults |
+
+### Interpreting `pipeline_report.json`
+
+Each stage is counted in one of four mutually exclusive buckets in `summary`:
+- `done` — stage ran and was verified in PostgreSQL.
+- `skipped` — already satisfied (`done`/complete address/existing video/`link_token`) or `no_website` (`status = 5`).
+- `failed` — stage failed verification or subprocess execution.
+- `blocked` — skipped because an upstream stage failed for that company (not counted as a failure).
+
+The same `summary` object is stored in `pipeline_runs.summary`.

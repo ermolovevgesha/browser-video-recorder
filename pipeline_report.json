@@ -1,0 +1,37 @@
+{
+  "run_id": 11,
+  "status": "completed",
+  "total": 1,
+  "summary": {
+    "enrich": {
+      "done": 0,
+      "skipped": 1,
+      "failed": 0,
+      "blocked": 0
+    },
+    "record": {
+      "done": 1,
+      "skipped": 0,
+      "failed": 0,
+      "blocked": 0
+    },
+    "link": {
+      "done": 1,
+      "skipped": 0,
+      "failed": 0,
+      "blocked": 0
+    }
+  },
+  "companies": [
+    {
+      "company_name": "GTC Parts Demo",
+      "stages": {
+        "enrich": "skipped",
+        "record": "done",
+        "link": "done"
+      },
+      "video_url": "http://localhost:8000/media/GTC_Parts_Demo.webm",
+      "watch_url": "http://localhost:8000/watch?id=3f1dbc79dc134e4925c9e88355916ae3fa477fb90023117182ab3a793ecf64ce"
+    }
+  ]
+}

@@ -12,6 +12,14 @@ from storage.companies import (
     upsert_companies,
 )
 from storage.connection import close_db, get_db, get_db_params, init_db, managed_db
+from storage.pipeline import (
+    close_pipeline_run,
+    fetch_company,
+    get_pipeline_states,
+    open_pipeline_run,
+    select_candidates,
+    upsert_pipeline_state,
+)
 from storage.videos import (
     claim_job,
     complete_job,
@@ -31,9 +39,11 @@ __all__ = [
     "CompanyStatus",
     "claim_job",
     "close_db",
+    "close_pipeline_run",
     "complete_job",
     "create_job",
     "fail_job",
+    "fetch_company",
     "get_all_companies",
     "get_all_jobs",
     "get_all_videos",
@@ -44,16 +54,20 @@ __all__ = [
     "get_db",
     "get_db_params",
     "get_job",
+    "get_pipeline_states",
     "get_video",
     "get_video_by_id",
     "get_watch_target_by_token",
     "init_db",
     "managed_db",
+    "open_pipeline_run",
     "record_video_opened",
     "save_video",
+    "select_candidates",
     "set_company_link_token",
     "update_company_enrichment",
     "update_company_status",
     "update_job_sidecar",
     "upsert_companies",
+    "upsert_pipeline_state",
 ]
